@@ -3,10 +3,12 @@ const { createUserEmailTemplate, createAdminEmailTemplate } = require('../util/e
 const nodemailer = require('nodemailer');
 const { convert } = require('html-to-text');
 
-// Configure nodemailer
+// Configure nodemailer (v10+: pass port as a number, set secure explicitly)
+const emailPort = Number(process.env.EMAIL_PORT) || 587;
 const transporter = nodemailer.createTransport({
     host: process.env.EMAIL_HOST,
-    port: process.env.EMAIL_PORT,
+    port: emailPort,
+    secure: emailPort === 465,
     auth: {
         user: process.env.EMAIL_USER,
         pass: process.env.EMAIL_PASS,
