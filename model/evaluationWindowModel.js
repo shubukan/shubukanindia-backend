@@ -26,4 +26,9 @@ evaluationWindowSchema.methods.isCurrentlyOpen = function () {
   return now >= new Date(this.startDate).getTime() && now <= new Date(this.endDate).getTime();
 };
 
+// Past its end date (scheduled and open windows have not ended)
+evaluationWindowSchema.methods.hasEnded = function () {
+  return Date.now() > new Date(this.endDate).getTime();
+};
+
 module.exports = mongoose.model("EvaluationWindow", evaluationWindowSchema);

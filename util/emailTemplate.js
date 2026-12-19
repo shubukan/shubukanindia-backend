@@ -1,4 +1,5 @@
 // util/emailTemplate.js
+const { formatIstDate } = require("./windowDates");
 
 const logoUrl =
   "https://res.cloudinary.com/daspiwjet/image/upload/v1755369663/shubukan_kjeaou.png";
@@ -263,8 +264,9 @@ exports.guardianOtpEmailTemplate = (otp, title) => {
 /* ===== EVALUATION WINDOW OPEN NOTIFICATION ===== */
 exports.evaluationWindowEmailTemplate = ({ title, startDate, endDate } = {}) => {
   const safeTitle = escapeHtml(title || "Guardian Evaluation Form");
-  const start = startDate ? new Date(startDate).toLocaleDateString() : "";
-  const end = endDate ? new Date(endDate).toLocaleDateString() : "";
+  // Format in IST: the server runs in UTC, where 00:00 IST is still the previous day.
+  const start = startDate ? formatIstDate(startDate) : "";
+  const end = endDate ? formatIstDate(endDate) : "";
   return `
   <!doctype html>
   <html lang="en">
