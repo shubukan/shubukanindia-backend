@@ -7,6 +7,7 @@ const InstructorIDModel = require("../model/instructorIDModel");
 const { sendEmail } = require("../util/sendEmail");
 const { evaluationWindowEmailTemplate } = require("../util/emailTemplate");
 const { generateEvaluationFormPdf } = require("../util/evaluationPdf");
+const { parseWindowStart, parseWindowEnd } = require("../util/windowDates");
 
 const EDIT_WINDOW_HOURS = 12;
 const EDIT_WINDOW_MS = EDIT_WINDOW_HOURS * 60 * 60 * 1000;
@@ -43,18 +44,30 @@ function sanitizeStudentEnums(student) {
 
 /* ===================== ADMIN: EVALUATION WINDOWS ===================== */
 
+// Validates an admin's window payload. Date-only values become whole IST days:
+// the start day from 00:00 IST, the end day through 23:59:59.999 IST.
+function parseWindowPayload(body) {
+  const { title, instructorCodes, startDate, endDate } = body;
+  if (!title || !Array.isArray(instructorCodes) || !instructorCodes.length || !startDate || !endDate) {
+    return { error: "title, instructorCodes (non-empty array), startDate and endDate are required" };
+  }
+  const start = parseWindowStart(startDate);
+  const end = parseWindowEnd(endDate);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+    return { error: "startDate and endDate must be valid dates" };
+  }
+  if (start >= end) {
+    return { error: "End date cannot be before the start date" };
+  }
+  return { title, instructorCodes, startDate: start, endDate: end };
+}
+
 // Admin opens the portal for one or more instructors over a date range
 exports.createEvaluationWindow = async (req, res) => {
   try {
-    const { title, instructorCodes, startDate, endDate } = req.body;
-    if (!title || !Array.isArray(instructorCodes) || !instructorCodes.length || !startDate || !endDate) {
-      return res.status(400).json({
-        message: "title, instructorCodes (non-empty array), startDate and endDate are required",
-      });
-    }
-    if (new Date(startDate) >= new Date(endDate)) {
-      return res.status(400).json({ message: "startDate must be before endDate" });
-    }
+    const payload = parseWindowPayload(req.body);
+    if (payload.error) return res.status(400).json({ message: payload.error });
+    const { title, instructorCodes, startDate, endDate } = payload;
 
     const window = await EvaluationWindowModel.create({
       title,
@@ -104,25 +117,19 @@ exports.getAllEvaluationWindows = async (req, res) => {
   }
 };
 
-// Admin edits an open window's title, dates, or instructor coverage.
+// Admin edits a scheduled or open window's title, dates, or instructor coverage.
 // Guardians already notified are not re-notified on edit.
 exports.updateEvaluationWindow = async (req, res) => {
   try {
     const { id } = req.params;
-    const { title, instructorCodes, startDate, endDate } = req.body;
-    if (!title || !Array.isArray(instructorCodes) || !instructorCodes.length || !startDate || !endDate) {
-      return res.status(400).json({
-        message: "title, instructorCodes (non-empty array), startDate and endDate are required",
-      });
-    }
-    if (new Date(startDate) >= new Date(endDate)) {
-      return res.status(400).json({ message: "startDate must be before endDate" });
-    }
+    const payload = parseWindowPayload(req.body);
+    if (payload.error) return res.status(400).json({ message: payload.error });
+    const { title, instructorCodes, startDate, endDate } = payload;
 
     const window = await EvaluationWindowModel.findOne({ _id: id, isDeleted: false });
     if (!window) return res.status(404).json({ message: "Window not found" });
-    if (!window.isCurrentlyOpen()) {
-      return res.status(400).json({ message: "Only currently open windows can be edited" });
+    if (window.closedEarly || window.hasEnded()) {
+      return res.status(400).json({ message: "Closed windows can no longer be edited" });
     }
 
     window.title = title;
