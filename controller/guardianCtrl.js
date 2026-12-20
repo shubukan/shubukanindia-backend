@@ -126,8 +126,21 @@ exports.requestGuardianCode = async (req, res) => {
       return res.status(400).json({ message: "Choose email login or password reset." });
     }
 
-    await issueGuardianCode(email, purpose);
-    return res.json({ message: "If this email is registered, check your inbox for a six-digit code." });
+    // Password login and signup already say whether an email is registered,
+    // so tell the guardian here too instead of waiting for a code that never comes.
+    const registered = await GuardianModel.exists({ email, isDeleted: false });
+    if (!registered) {
+      return res.status(404).json({
+        code: "NO_ACCOUNT",
+        message: "No account uses this email. Please create an account.",
+      });
+    }
+
+    const result = await issueGuardianCode(email, purpose);
+    if (result === "failed") {
+      return res.status(502).json({ message: "Could not send the email. Please try again." });
+    }
+    return res.json({ message: "Check your inbox for a six-digit code." });
   } catch (error) {
     console.error("Could not request guardian code:", error.message);
     return res.status(500).json({ message: "Could not request a code. Please try again." });
